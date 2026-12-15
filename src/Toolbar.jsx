@@ -18,6 +18,8 @@ export default function Toolbar() {
     sjtuLesson,
     sjtuLessonLoading,
     syncFromISJTU,
+    syncError,
+    setSyncError,
     removeStarLesson,
     colorize,
   } = useToolbar()
@@ -53,6 +55,8 @@ export default function Toolbar() {
             setStarLesson={setStarLesson}
             dataLoading={sjtuLessonLoading}
             syncFromISJTU={syncFromISJTU}
+            syncError={syncError}
+            setSyncError={setSyncError}
             colorMapping={colorize(sjtuLesson)}
           />
         </Route>

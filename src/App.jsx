@@ -5,7 +5,7 @@ import chroma from 'chroma-js'
 import { groupBy } from 'lodash'
 import forEach from 'lodash/forEach'
 import sortedBy from 'lodash/sortBy'
-import React, { useReducer, useState } from 'react'
+import React, { useReducer, useRef, useState } from 'react'
 import GitHubButton from 'react-github-btn'
 import { HashRouter as Router, Route, Switch } from 'react-router-dom'
 
@@ -17,7 +17,7 @@ import MobileTopBar from './MobileTopBar'
 import Navbar from './Navbar'
 import Toolbar from './Toolbar'
 import { ToolbarContext } from './ToolbarContext'
-import { useLocalStorageSet } from './Utils'
+import { PENDING_SYNC_KEY, useLocalStorageSet } from './Utils'
 
 function App() {
   const [filterFormState, setFilterFormState] = useReducer(
@@ -52,6 +52,9 @@ function App() {
   const [sjtuLessonLoading, setSjtuLessonLoading] = useState(false)
 
   const [loginDialog, setLoginDialog] = useState(false)
+  const [syncError, setSyncError] = useState('')
+  // 弹出登录框时正在同步的学期，授权回跳后据此自动继续同步
+  const syncSemester = useRef('')
   const [showMobileDrawer, setShowMobileDrawer] = useState(false)
 
   const removeStarLesson = (value) => {
@@ -65,28 +68,44 @@ function App() {
 
   const syncFromISJTU = (semester) => {
     setSjtuLessonLoading(true)
+    setSyncError('')
     axios
-      .get(`/api/course/lesson?term=${semester.replace('_', '-')}`)
+      .get('/api/course-plus/enrolled/', {
+        params: { semester: semester.replace('_', '-') },
+      })
       .then((resp) => {
-        if (resp?.data?.error === 'success') {
-          setSjtuLesson(new Set(resp.data.entities.map((x) => x.code)))
-          setSjtuLessonLoading(false)
+        if (resp?.data?.success) {
+          setSjtuLesson(
+            new Set(
+              resp.data.data.lessons.map((x) => x.class_name).filter(Boolean)
+            )
+          )
         } else {
-          setSjtuLessonLoading(false)
-          setLoginDialog(true)
+          setSyncError(resp?.data?.message || '同步失败，请稍后重试')
         }
+        setSjtuLessonLoading(false)
       })
       .catch((e) => {
-        setLoginDialog(true)
+        // 仅 401（未登录 / 未授权 / 登录过期）需要重新登录，其余错误直接提示
+        if (e.response?.status === 401) {
+          syncSemester.current = semester
+          setLoginDialog(true)
+        } else {
+          setSyncError(e.response?.data?.message || '同步失败，请稍后重试')
+        }
         setSjtuLessonLoading(false)
       })
   }
 
   const handleLogin = (result) => {
-    if (result) {
-      window.location.href = '/login?app=course_plus'
-    }
     setLoginDialog(false)
+    if (result) {
+      // 登录后跳回 next（带 hash 路由以回到原页面），回跳后自动继续同步
+      window.sessionStorage.setItem(PENDING_SYNC_KEY, syncSemester.current)
+      window.location.href = `/auth/sjtu/login/?next=${encodeURIComponent(
+        window.location.pathname + window.location.hash
+      )}`
+    }
   }
 
   const colorize = (starLesson) => {
@@ -117,6 +136,8 @@ function App() {
     setSjtuLesson,
     sjtuLessonLoading,
     syncFromISJTU,
+    syncError,
+    setSyncError,
     removeStarLesson,
     colorize,
   }

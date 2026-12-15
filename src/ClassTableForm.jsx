@@ -1,23 +1,41 @@
 import sortBy from 'lodash/sortBy'
 import sumBy from 'lodash/sumBy'
 import uniqBy from 'lodash/uniqBy'
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
+import Alert from 'react-bootstrap/Alert'
 import Form from 'react-bootstrap/Form'
-import { useParams } from 'react-router-dom'
+import { useLocation, useParams } from 'react-router-dom'
 
 import ExportICSForm from './ExportICS'
-import { useLessonData } from './Utils'
+import { PENDING_SYNC_KEY, useLessonData } from './Utils'
 
 export default ({
   sjtuLesson,
   dataLoading,
   syncFromISJTU,
+  syncError,
+  setSyncError,
   colorMapping,
   starLesson,
   setStarLesson,
 }) => {
   const { semester } = useParams()
+  const location = useLocation()
   const { data: lessons } = useLessonData(semester)
+
+  // 从 jAccount 授权回跳后自动继续同步；授权失败（?error=）时直接提示
+  useEffect(() => {
+    const pending = window.sessionStorage.getItem(PENDING_SYNC_KEY)
+    if (!pending) return
+    window.sessionStorage.removeItem(PENDING_SYNC_KEY)
+    if (pending !== semester) return
+    const authError = new URLSearchParams(location.search).get('error')
+    if (authError) {
+      setSyncError(`jAccount 授权失败：${authError}`)
+    } else {
+      syncFromISJTU(semester)
+    }
+  }, [])
 
   const onSyncClick = () => {
     syncFromISJTU(semester)
@@ -31,6 +49,12 @@ export default ({
     setStarLesson(set)
   }
 
+  const syncErrorAlert = syncError && (
+    <Alert variant='danger' dismissible onClose={() => setSyncError('')}>
+      {syncError}
+    </Alert>
+  )
+
   if (lessons) {
     const sjtuLessonObj = sortBy(
       lessons.filter((lesson) => sjtuLesson.has(lesson.jxbmc)),
@@ -39,6 +63,7 @@ export default ({
 
     return (
       <>
+        {syncErrorAlert}
         <div className='mb-1 row'>
           <div className='col-12'>
             本学期课程 (共{' '}
@@ -98,6 +123,6 @@ export default ({
       </>
     )
   } else {
-    return <div></div>
+    return <div>{syncErrorAlert}</div>
   }
 }

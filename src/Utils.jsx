@@ -95,6 +95,9 @@ export function checkBin(data, bit) {
   return (data & (1 << bit)) !== 0
 }
 
+// 发起 jAccount 授权前记下要同步的学期，授权回跳后据此自动继续同步
+export const PENDING_SYNC_KEY = 'pendingSyncSemester'
+
 export function useLocalStorageSet(key, initialValue) {
   // State to store our value
   // Pass initial state function to useState so logic is only executed once
